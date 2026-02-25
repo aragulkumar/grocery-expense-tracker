@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from './hooks/useAuth';
+import { useTheme } from './hooks/useTheme';
 import { useExpenses } from './hooks/useExpenses';
 import LoginScreen from './components/LoginScreen';
 import Sidebar from './components/Sidebar';
@@ -14,6 +15,7 @@ import Settings from './components/Settings/Settings';
 
 export default function App() {
     const { user, logout } = useAuth();
+    const { isDark, toggleTheme } = useTheme();
     const { expenses, loading, addExpense, addExpenses, updateExpense, deleteExpense } = useExpenses(user);
 
     const [activeTab, setActiveTab] = useState('dashboard');
@@ -21,34 +23,31 @@ export default function App() {
     const [showBillUploader, setShowBillUploader] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
 
-    // Loading state while session resolves
+    // Loading while session resolves
     if (user === undefined) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
+            <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: 'var(--background)' }}>
                 <div className="flex flex-col items-center gap-3">
                     <Loader2 className="w-10 h-10 text-accent animate-spin" />
-                    <p className="text-muted text-sm">Loading…</p>
+                    <p className="text-sm" style={{ color: 'var(--text-muted-color)' }}>Loading…</p>
                 </div>
             </div>
         );
     }
 
-    // Not logged in
-    if (user === null) {
-        return <LoginScreen />;
-    }
+    if (user === null) return <LoginScreen />;
 
-    // Authenticated app
     return (
-        <div className="min-h-screen bg-background">
+        <div className="min-h-screen" style={{ backgroundColor: 'var(--background)' }}>
             <Sidebar
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
                 onLogout={logout}
                 userName={user.email}
+                isDark={isDark}
+                onToggleTheme={toggleTheme}
             />
 
-            {/* Main content */}
             <main className="lg:ml-60 pt-16 lg:pt-0">
                 <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
                     {loading ? (
@@ -57,20 +56,15 @@ export default function App() {
                         </div>
                     ) : (
                         <>
-                            {activeTab === 'dashboard' && (
-                                <Dashboard expenses={expenses} />
-                            )}
+                            {activeTab === 'dashboard' && <Dashboard expenses={expenses} />}
 
                             {activeTab === 'expenses' && (
                                 <div className="space-y-6 fade-in">
                                     <div>
-                                        <h2 className="text-2xl font-serif text-sidebar">Expense Tracker</h2>
-                                        <p className="text-muted text-sm mt-0.5">Add and manage your daily expenses</p>
+                                        <h2 className="text-2xl font-serif text-sidebar dark:text-white">Expense Tracker</h2>
+                                        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted-color)' }}>Add and manage your daily expenses</p>
                                     </div>
-                                    <ExpenseForm
-                                        onAdd={addExpense}
-                                        onScanBill={() => setShowBillUploader(true)}
-                                    />
+                                    <ExpenseForm onAdd={addExpense} onScanBill={() => setShowBillUploader(true)} />
                                     <ExpenseTable
                                         expenses={expenses}
                                         onEdit={setEditingExpense}
@@ -80,37 +74,20 @@ export default function App() {
                                 </div>
                             )}
 
-                            {activeTab === 'settings' && (
-                                <Settings user={user} onLogout={logout} />
-                            )}
+                            {activeTab === 'settings' && <Settings user={user} onLogout={logout} />}
                         </>
                     )}
                 </div>
             </main>
 
-            {/* Modals */}
             {editingExpense && (
-                <EditExpenseModal
-                    expense={editingExpense}
-                    onSave={updateExpense}
-                    onClose={() => setEditingExpense(null)}
-                />
+                <EditExpenseModal expense={editingExpense} onSave={updateExpense} onClose={() => setEditingExpense(null)} />
             )}
-
             {showBillUploader && (
-                <BillUploader
-                    onItemsConfirmed={async (items) => {
-                        await addExpenses(items);
-                    }}
-                    onClose={() => setShowBillUploader(false)}
-                />
+                <BillUploader onItemsConfirmed={async (items) => { await addExpenses(items); }} onClose={() => setShowBillUploader(false)} />
             )}
-
             {showImportModal && (
-                <ImportModal
-                    onImport={addExpenses}
-                    onClose={() => setShowImportModal(false)}
-                />
+                <ImportModal onImport={addExpenses} onClose={() => setShowImportModal(false)} />
             )}
         </div>
     );

@@ -7,16 +7,14 @@ export default function EditExpenseModal({ expense, onSave, onClose }) {
     const [form, setForm] = useState({
         item: expense.item || '',
         amount: expense.amount || '',
-        date: expense.date
-            ? (() => {
-                const parts = expense.date.split('-');
-                if (parts.length === 3) {
-                    const monthMap = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
-                    return `${parts[2]}-${monthMap[parts[1]] || '01'}-${parts[0].padStart(2, '0')}`;
-                }
-                return '';
-            })()
-            : '',
+        date: expense.date ? (() => {
+            const parts = expense.date.split('-');
+            if (parts.length === 3) {
+                const monthMap = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
+                return `${parts[2]}-${monthMap[parts[1]] || '01'}-${parts[0].padStart(2, '0')}`;
+            }
+            return '';
+        })() : '',
         category: expense.category || '',
         notes: expense.notes || '',
         imageUrl: expense.imageUrl || '',
@@ -28,16 +26,10 @@ export default function EditExpenseModal({ expense, onSave, onClose }) {
 
     const handleImageUpload = async (file) => {
         if (!file) return;
-        setUploading(true);
-        setError('');
-        try {
-            const url = await uploadToCloudinary(file);
-            setForm(f => ({ ...f, imageUrl: url }));
-        } catch {
-            setError('Image upload failed. Check your Cloudinary config.');
-        } finally {
-            setUploading(false);
-        }
+        setUploading(true); setError('');
+        try { const url = await uploadToCloudinary(file); setForm(f => ({ ...f, imageUrl: url })); }
+        catch { setError('Image upload failed. Check your Cloudinary config.'); }
+        finally { setUploading(false); }
     };
 
     const handleSave = async () => {
@@ -47,111 +39,77 @@ export default function EditExpenseModal({ expense, onSave, onClose }) {
         try {
             const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
             const dateObj = new Date(form.date);
-            const day = dateObj.getDate();
-            const month = dateObj.getMonth() + 1;
-            const year = dateObj.getFullYear();
-            const dateStr = `${day}-${monthNames[month - 1]}-${year}`;
-
+            const day = dateObj.getDate(); const month = dateObj.getMonth() + 1; const year = dateObj.getFullYear();
             await onSave(expense.id, {
-                item: form.item,
-                amount: parseFloat(form.amount),
-                category: form.category,
-                notes: form.notes,
-                date: dateStr,
-                day, month, year,
-                imageUrl: form.imageUrl,
+                item: form.item, amount: parseFloat(form.amount), category: form.category,
+                notes: form.notes, date: `${day}-${monthNames[month - 1]}-${year}`,
+                day, month, year, imageUrl: form.imageUrl,
             });
             onClose();
-        } catch {
-            setError('Failed to save. Please try again.');
-            setSaving(false);
-        }
+        } catch { setError('Failed to save. Please try again.'); setSaving(false); }
     };
 
     return (
         <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && onClose()}>
-            <div className="bg-white rounded-3xl w-full max-w-lg shadow-xl fade-in p-6">
+            <div className="rounded-3xl w-full max-w-lg shadow-xl fade-in p-6"
+                style={{ backgroundColor: 'var(--card-bg)', border: '1px solid var(--border-color)' }}>
                 <div className="flex items-center justify-between mb-5">
-                    <h3 className="font-serif text-xl text-sidebar">Edit Expense</h3>
-                    <button onClick={onClose} className="btn-icon text-gray-400 hover:text-gray-600">
-                        <X className="w-5 h-5" />
-                    </button>
+                    <h3 className="font-serif text-xl text-sidebar dark:text-white">Edit Expense</h3>
+                    <button onClick={onClose} className="btn-icon" style={{ color: 'var(--text-muted-color)' }}><X className="w-5 h-5" /></button>
                 </div>
 
-                {error && (
-                    <div className="bg-red-50 text-red-600 text-sm rounded-xl px-3 py-2 mb-4">{error}</div>
-                )}
+                {error && <div className="bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-xl px-3 py-2 mb-4">{error}</div>}
 
                 <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Date</label>
+                            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted-color)' }}>Date</label>
                             <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="input-base" />
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Amount (₹)</label>
+                            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted-color)' }}>Amount (₹)</label>
                             <input type="number" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} step="0.01" className="input-base" />
                         </div>
                     </div>
-
                     <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">Item Name</label>
+                        <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted-color)' }}>Item Name</label>
                         <input type="text" value={form.item} onChange={e => setForm(f => ({ ...f, item: e.target.value }))} className="input-base" />
                     </div>
-
                     <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
+                        <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted-color)' }}>Category</label>
                         <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className="input-base">
                             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                     </div>
-
                     <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">Notes</label>
+                        <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted-color)' }}>Notes</label>
                         <input type="text" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional…" className="input-base" />
                     </div>
 
                     {/* Bill image */}
                     <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-2">Bill Image</label>
+                        <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted-color)' }}>Bill Image</label>
                         {form.imageUrl ? (
                             <div className="flex items-center gap-3">
-                                <img src={form.imageUrl} alt="Bill" className="w-16 h-16 object-cover rounded-xl border border-gray-200" />
+                                <img src={form.imageUrl} alt="Bill" className="w-16 h-16 object-cover rounded-xl border" style={{ borderColor: 'var(--border-color)' }} />
                                 <div className="flex gap-2">
-                                    <button
-                                        onClick={() => fileRef.current?.click()}
-                                        disabled={uploading}
-                                        className="flex items-center gap-1.5 text-xs btn-secondary"
-                                    >
-                                        {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                                        Replace
+                                    <button onClick={() => fileRef.current?.click()} disabled={uploading} className="flex items-center gap-1.5 text-xs btn-secondary">
+                                        {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}Replace
                                     </button>
-                                    <button
-                                        onClick={() => setForm(f => ({ ...f, imageUrl: '' }))}
-                                        className="flex items-center gap-1.5 text-xs btn-danger"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        Remove
+                                    <button onClick={() => setForm(f => ({ ...f, imageUrl: '' }))} className="flex items-center gap-1.5 text-xs btn-danger">
+                                        <Trash2 className="w-3.5 h-3.5" />Remove
                                     </button>
                                 </div>
                             </div>
                         ) : (
-                            <button
-                                onClick={() => fileRef.current?.click()}
-                                disabled={uploading}
-                                className="flex items-center gap-2 w-full border-2 border-dashed border-gray-200 hover:border-accent rounded-2xl py-4 px-4 text-sm text-muted hover:text-sidebar transition-all duration-200"
-                            >
+                            <button onClick={() => fileRef.current?.click()} disabled={uploading}
+                                className="flex items-center gap-2 w-full border-2 border-dashed rounded-2xl py-4 px-4 text-sm transition-all duration-200"
+                                style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted-color)' }}>
                                 {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                                 {uploading ? 'Uploading…' : 'Attach bill image'}
                             </button>
                         )}
-                        <input
-                            ref={fileRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={e => handleImageUpload(e.target.files[0])}
-                        />
+                        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => handleImageUpload(e.target.files[0])} />
                     </div>
                 </div>
 

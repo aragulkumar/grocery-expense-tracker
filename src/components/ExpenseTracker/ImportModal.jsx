@@ -1,194 +1,168 @@
 import { useState, useRef, useCallback } from 'react';
-import { X, Upload, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { X, Upload, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { parseCSV } from '../../utils/csvImport';
 import { CATEGORIES } from '../../constants/itemCategories';
+import { format } from 'date-fns';
+
+const today = format(new Date(), 'yyyy-MM-dd');
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const CHUNK_SIZE = 50;
 
 export default function ImportModal({ onImport, onClose }) {
-    const [step, setStep] = useState('upload'); // upload | preview | importing | done
-    const [dragOver, setDragOver] = useState(false);
+    const [stage, setStage] = useState('upload');
+    const [dragging, setDragging] = useState(false);
     const [rows, setRows] = useState([]);
     const [skipped, setSkipped] = useState([]);
-    const [progress, setProgress] = useState(0);
     const [error, setError] = useState('');
+    const [progress, setProgress] = useState(0);
+    const [imported, setImported] = useState(0);
     const fileRef = useRef();
 
-    const processFile = useCallback((file) => {
-        if (!file.name.endsWith('.csv')) return setError('Please upload a .csv file.');
+    const handleFile = useCallback(async (file) => {
+        if (!file.name.endsWith('.csv')) { setError('Please upload a .csv file.'); return; }
         setError('');
-        const reader = new FileReader();
-        reader.onload = e => {
-            const { rows: parsed, skipped: sk } = parseCSV(e.target.result);
-            if (parsed.length === 0 && sk.length > 0 && sk[0].reason?.includes('columns')) {
-                return setError(sk[0].reason);
-            }
-            setRows(parsed.map((r, i) => ({ ...r, _id: i })));
-            setSkipped(sk);
-            setStep('preview');
-        };
-        reader.readAsText(file);
+        try {
+            const text = await file.text();
+            const { rows: parsed, skipped: skip } = parseCSV(text);
+            setRows(parsed.map(r => ({ ...r, category: r.category || 'Food and Grocery', date: r.date || today })));
+            setSkipped(skip);
+            setStage('preview');
+        } catch { setError('Failed to parse CSV. Please check the file format.'); }
     }, []);
 
-    const handleDrop = (e) => {
-        e.preventDefault();
-        setDragOver(false);
+    const handleDrop = useCallback(e => {
+        e.preventDefault(); setDragging(false);
         const file = e.dataTransfer.files[0];
-        if (file) processFile(file);
-    };
+        if (file) handleFile(file);
+    }, [handleFile]);
+
+    const updateRow = (idx, field, value) => setRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: value } : r));
+    const removeRow = (idx) => setRows(prev => prev.filter((_, i) => i !== idx));
 
     const handleImport = async () => {
-        setStep('importing');
-        setProgress(0);
-        const total = rows.length;
-        const chunks = [];
-        for (let i = 0; i < total; i += 5) chunks.push(rows.slice(i, i + 5));
-
+        const valid = rows.filter(r => r.item?.trim() && parseFloat(r.amount) > 0);
+        if (!valid.length) { setError('No valid rows to import.'); return; }
+        setStage('importing'); setProgress(0);
+        const toSave = valid.map(r => {
+            const d = new Date(r.date || today);
+            return { ...r, amount: parseFloat(r.amount), day: d.getDate(), month: d.getMonth() + 1, year: d.getFullYear(), date: `${d.getDate()}-${monthNames[d.getMonth()]}-${d.getFullYear()}`, imageUrl: '' };
+        });
         let done = 0;
-        for (const chunk of chunks) {
-            await onImport(chunk);
-            done += chunk.length;
-            setProgress(Math.round((done / total) * 100));
+        for (let i = 0; i < toSave.length; i += CHUNK_SIZE) {
+            await onImport(toSave.slice(i, i + CHUNK_SIZE));
+            done += Math.min(CHUNK_SIZE, toSave.length - i);
+            setProgress(Math.round((done / toSave.length) * 100));
+            setImported(done);
         }
-        setStep('done');
-    };
-
-    const updateRow = (id, field, value) => {
-        setRows(prev => prev.map(r => r._id === id ? { ...r, [field]: value } : r));
+        setStage('done');
     };
 
     return (
         <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && onClose()}>
-            <div className="bg-white rounded-3xl w-full max-w-3xl shadow-xl fade-in p-6 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between mb-5">
-                    <h3 className="font-serif text-xl text-sidebar">Import CSV</h3>
-                    <button onClick={onClose} className="btn-icon text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+            <div className="rounded-3xl w-full max-w-3xl shadow-xl fade-in overflow-hidden"
+                style={{ backgroundColor: 'var(--card-bg)', border: '1px solid var(--border-color)' }}>
+                {/* Header */}
+                <div className="px-6 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-color)' }}>
+                    <h3 className="font-serif text-lg text-sidebar dark:text-white">Import CSV</h3>
+                    <button onClick={onClose} className="btn-icon" style={{ color: 'var(--text-muted-color)' }}><X className="w-5 h-5" /></button>
                 </div>
 
-                {error && (
-                    <div className="bg-red-50 text-red-600 text-sm rounded-xl px-3 py-2 mb-4">{error}</div>
-                )}
-
-                {step === 'upload' && (
-                    <>
-                        {/* Format guide */}
-                        <div className="bg-gray-50 rounded-2xl p-4 mb-4 text-xs text-gray-600">
-                            <p className="font-semibold text-gray-700 mb-2">Expected CSV format:</p>
-                            <code className="block bg-white rounded-xl p-3 text-gray-500 leading-relaxed">
-                                Date,Item,Category,Amount,Notes<br />
-                                23-02-2026,Petrol,Commute,500,Monthly fill<br />
-                                22-02-2026,Mango,Fitness,89.25,
-                            </code>
-                            <p className="mt-2 text-gray-500">Auto-detects: item/description/name, amount/price/cost, date, category, notes</p>
-                        </div>
-
-                        <div
-                            onDrop={handleDrop}
-                            onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-                            onDragLeave={() => setDragOver(false)}
-                            onClick={() => fileRef.current?.click()}
-                            className={`border-2 border-dashed rounded-3xl p-10 text-center cursor-pointer transition-all duration-200
-                ${dragOver ? 'border-accent bg-accent/5' : 'border-gray-200 hover:border-accent hover:bg-gray-50'}`}
-                        >
-                            <Upload className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-                            <p className="font-medium text-gray-700">Drop your CSV file here</p>
-                            <p className="text-sm text-muted mt-1">or click to browse</p>
-                            <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => processFile(e.target.files[0])} />
-                        </div>
-                    </>
-                )}
-
-                {step === 'preview' && (
-                    <>
-                        <div className="flex items-center justify-between mb-3">
-                            <p className="text-sm text-muted"><strong className="text-gray-800">{rows.length}</strong> rows ready to import</p>
-                            {skipped.length > 0 && (
-                                <p className="text-xs text-amber-600 flex items-center gap-1">
-                                    <AlertTriangle className="w-3.5 h-3.5" /> {skipped.length} row{skipped.length > 1 ? 's' : ''} skipped
-                                </p>
-                            )}
-                        </div>
-
-                        {skipped.length > 0 && (
-                            <div className="bg-amber-50 rounded-xl p-3 mb-3 text-xs text-amber-700 space-y-1">
-                                {skipped.map((s, i) => (
-                                    <p key={i}>{s.line ? `Line ${s.line}` : ''}{s.item ? ` (${s.item})` : ''}: {s.reason}</p>
-                                ))}
+                <div className="p-6">
+                    {/* Upload stage */}
+                    {stage === 'upload' && (
+                        <div className="space-y-4">
+                            {/* Format guide */}
+                            <div className="rounded-2xl p-4 text-xs" style={{ backgroundColor: 'var(--table-header-bg)', border: '1px solid var(--border-color)' }}>
+                                <p className="font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>Expected CSV columns:</p>
+                                <p style={{ color: 'var(--text-muted-color)' }}>date, item, amount, category, notes (any order). Date formats: DD-Mon-YYYY, DD/MM/YYYY, YYYY-MM-DD</p>
                             </div>
-                        )}
+                            {error && <div className="bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-xl px-3 py-2">{error}</div>}
+                            <div
+                                onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                                onDragLeave={() => setDragging(false)}
+                                onDrop={handleDrop}
+                                onClick={() => fileRef.current?.click()}
+                                className="border-2 border-dashed rounded-2xl flex flex-col items-center justify-center gap-3 py-14 cursor-pointer transition-all"
+                                style={{ borderColor: dragging ? '#f5c842' : 'var(--border-color)', backgroundColor: dragging ? 'rgba(245,200,66,0.05)' : '' }}>
+                                <Upload className="w-10 h-10 text-accent" />
+                                <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Drop CSV file here or click to browse</p>
+                                <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => e.target.files[0] && handleFile(e.target.files[0])} />
+                            </div>
+                        </div>
+                    )}
 
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 mb-4">
-                            <table className="w-full min-w-[640px]">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        <th className="table-header px-3 py-2.5 text-left">Date</th>
-                                        <th className="table-header px-3 py-2.5 text-left">Item</th>
-                                        <th className="table-header px-3 py-2.5 text-left">Category</th>
-                                        <th className="table-header px-3 py-2.5 text-right">Amount</th>
-                                        <th className="table-header px-3 py-2.5 text-left">Notes</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-50">
-                                    {rows.map(row => (
-                                        <tr key={row._id} className="hover:bg-gray-50/50">
-                                            <td className="px-3 py-2 text-xs text-gray-600">{row.date}</td>
-                                            <td className="px-3 py-2">
-                                                <input
-                                                    className="input-base text-xs py-1"
-                                                    value={row.item}
-                                                    onChange={e => updateRow(row._id, 'item', e.target.value)}
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <select
-                                                    className="input-base text-xs py-1"
-                                                    value={row.category}
-                                                    onChange={e => updateRow(row._id, 'category', e.target.value)}
-                                                >
-                                                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                                                </select>
-                                            </td>
-                                            <td className="px-3 py-2 text-right">
-                                                <input
-                                                    className="input-base text-xs py-1 text-right w-24"
-                                                    type="number"
-                                                    value={row.amount}
-                                                    onChange={e => updateRow(row._id, 'amount', parseFloat(e.target.value))}
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2 text-xs text-gray-500">{row.notes || '—'}</td>
+                    {/* Preview stage */}
+                    {stage === 'preview' && (
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{rows.length} rows ready to import</p>
+                                {skipped.length > 0 && (
+                                    <div className="flex items-center gap-1.5 text-xs text-amber-500">
+                                        <AlertCircle className="w-3.5 h-3.5" />{skipped.length} row(s) skipped
+                                    </div>
+                                )}
+                            </div>
+                            {error && <div className="bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-xl px-3 py-2">{error}</div>}
+
+                            <div className="max-h-64 overflow-y-auto rounded-2xl border" style={{ borderColor: 'var(--border-color)' }}>
+                                <table className="w-full min-w-[600px] text-xs">
+                                    <thead style={{ backgroundColor: 'var(--table-header-bg)' }}>
+                                        <tr>
+                                            {['Date', 'Item', 'Amount', 'Category', ''].map(h => (
+                                                <th key={h} className="table-header px-3 py-2 text-left">{h}</th>
+                                            ))}
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        {rows.map((row, idx) => (
+                                            <tr key={idx} style={{ borderTop: '1px solid var(--border-color)' }}>
+                                                <td className="px-2 py-1.5"><input type="date" value={row.date} onChange={e => updateRow(idx, 'date', e.target.value)} className="input-base py-1 text-xs w-32" /></td>
+                                                <td className="px-2 py-1.5"><input value={row.item || ''} onChange={e => updateRow(idx, 'item', e.target.value)} className="input-base py-1 text-xs w-28" /></td>
+                                                <td className="px-2 py-1.5"><input type="number" value={row.amount || ''} onChange={e => updateRow(idx, 'amount', e.target.value)} className="input-base py-1 text-xs w-20" /></td>
+                                                <td className="px-2 py-1.5">
+                                                    <select value={row.category} onChange={e => updateRow(idx, 'category', e.target.value)} className="input-base py-1 text-xs w-36">
+                                                        {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                                                    </select>
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    <button onClick={() => removeRow(idx)} className="text-red-400 hover:text-red-600"><X className="w-3.5 h-3.5" /></button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
 
-                        <div className="flex gap-3">
-                            <button onClick={() => setStep('upload')} className="btn-secondary">Back</button>
-                            <button onClick={handleImport} className="btn-primary flex-1">
-                                Import {rows.length} Expense{rows.length !== 1 ? 's' : ''}
-                            </button>
+                            <div className="flex gap-3">
+                                <button onClick={onClose} className="btn-secondary flex-1">Cancel</button>
+                                <button onClick={handleImport} className="btn-primary flex-1">Import {rows.length} Rows</button>
+                            </div>
                         </div>
-                    </>
-                )}
+                    )}
 
-                {step === 'importing' && (
-                    <div className="text-center py-10">
-                        <Loader2 className="w-10 h-10 text-accent animate-spin mx-auto mb-4" />
-                        <p className="font-medium text-gray-700 mb-4">Importing expenses…</p>
-                        <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                            <div className="progress-bar" style={{ width: `${progress}%` }} />
+                    {/* Importing */}
+                    {stage === 'importing' && (
+                        <div className="py-12 space-y-5">
+                            <div className="flex items-center gap-3">
+                                <Loader2 className="w-6 h-6 text-accent animate-spin flex-shrink-0" />
+                                <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Importing {imported} rows…</p>
+                            </div>
+                            <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-color)' }}>
+                                <div className="progress-bar" style={{ width: `${progress}%` }} />
+                            </div>
                         </div>
-                        <p className="text-sm text-muted mt-2">{progress}% complete</p>
-                    </div>
-                )}
+                    )}
 
-                {step === 'done' && (
-                    <div className="text-center py-12">
-                        <CheckCircle2 className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                        <p className="font-semibold text-gray-800 text-lg">Import complete!</p>
-                        <p className="text-sm text-muted mt-1 mb-6">{rows.length} expense{rows.length !== 1 ? 's' : ''} added successfully</p>
-                        <button onClick={onClose} className="btn-primary">Done</button>
-                    </div>
-                )}
+                    {/* Done */}
+                    {stage === 'done' && (
+                        <div className="flex flex-col items-center justify-center py-16 gap-4">
+                            <CheckCircle2 className="w-14 h-14 text-green-500" />
+                            <p className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{imported} expenses imported!</p>
+                            <button onClick={onClose} className="btn-primary px-8">Done</button>
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );
